@@ -9,4 +9,4 @@ export const ddb = DynamoDBDocumentClient.from(client, {
   marshallOptions: { removeUndefinedValues: true },
 });
 
-export const TABLE = process.env.TASKS_TABLE;
+export const TABLE: string = process.env.TASKS_TABLE!;

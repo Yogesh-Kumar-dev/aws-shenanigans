@@ -1,0 +1,12 @@
+{
+  "entry": [
+    "functions/tasks/create.ts",
+    "functions/tasks/list.ts",
+    "functions/tasks/get.ts",
+    "functions/tasks/update.ts",
+    "functions/tasks/delete.ts",
+    "functions/tasks-v2/handler.ts",
+    "functions/docs/openapi.ts",
+    "functions/docs/swagger.ts"
+  ]
+}

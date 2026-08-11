@@ -3,4 +3,8 @@ packages:
 
 allowBuilds:
   es5-ext: true
+  esbuild: true
   serverless: true
+
+overrides:
+  typescript: "~6.0.0"

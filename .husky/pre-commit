@@ -1,0 +1,7 @@
+STAGED_JS=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|js)$')
+if [ -n "$STAGED_JS" ] && echo "$STAGED_JS" | xargs grep -l 'debugger' 2>/dev/null; then
+  echo "❌ Found 'debugger' statement(s) in staged files. Remove them before committing."
+  exit 1
+fi
+
+cd apps/node && pnpm lint-staged

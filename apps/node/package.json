@@ -5,19 +5,41 @@
   "description": "Node.js-runtime tasks CRUD API (API Gateway + DynamoDB + Swagger UI)",
   "type": "module",
   "scripts": {
+    "build": "tsc",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "fallow": "fallow",
+    "prepare": "cd ../.. && npx husky",
     "deploy": "serverless deploy",
     "remove": "serverless remove",
-    "invoke:create": "serverless invoke local --function create-task --path events/create.json",
-    "invoke:list": "serverless invoke local --function list-tasks --path events/list.json",
-    "invoke:get": "serverless invoke local --function get-task --path events/get.json",
-    "invoke:update": "serverless invoke local --function update-task --path events/update.json",
-    "invoke:delete": "serverless invoke local --function delete-task --path events/delete.json"
+    "invoke:list": "serverless invoke local --function list-tasks --path events/list.json"
+  },
+  "lint-staged": {
+    "*.ts": [
+      "eslint --fix",
+      "vitest related --run"
+    ]
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.600.0",
     "@aws-sdk/lib-dynamodb": "^3.600.0"
   },
   "devDependencies": {
-    "serverless": "^4.0.0"
+    "@eslint/js": "^10.0.1",
+    "@types/aws-lambda": "^8.10.162",
+    "@types/node": "^26.2.0",
+    "@vitest/coverage-v8": "^4.1.10",
+    "eslint": "^10.8.1",
+    "fallow": "^3.14.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.3.0",
+    "serverless": "^4.0.0",
+    "serverless-offline": "^14.8.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.66.0",
+    "vitest": "^4.1.10"
   }
 }

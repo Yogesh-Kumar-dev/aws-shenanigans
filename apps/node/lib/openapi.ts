@@ -104,7 +104,7 @@ const listFilters = [
 
 // The collection endpoint (list + create) and the item endpoint (get/update/
 // delete), defined once and mounted under each version prefix below.
-const collection = {
+const collection: Record<string, any> = {
   get: {
     summary: "List tasks",
     operationId: "listTasks",
@@ -143,7 +143,7 @@ const collection = {
   },
 };
 
-const item = {
+const item: Record<string, any> = {
   get: {
     summary: "Get a task by id",
     operationId: "getTask",
@@ -186,15 +186,15 @@ const item = {
 
 // Clone a path-item and stamp a tag + unique operationId suffix onto each op,
 // so both versions can coexist in one spec.
-function tagged(pathItem, tag, suffix) {
-  const out = {};
+function tagged(pathItem: Record<string, any>, tag: string, suffix: string): Record<string, any> {
+  const out: Record<string, any> = {};
   for (const [method, op] of Object.entries(pathItem)) {
     out[method] = { ...op, tags: [tag], operationId: `${op.operationId}${suffix}` };
   }
   return out;
 }
 
-function buildPaths() {
+function buildPaths(): Record<string, Record<string, any>> {
   return {
     "/tasks": tagged(collection, "tasks (v1 - function per route)", "V1"),
     "/tasks/{id}": tagged(item, "tasks (v1 - function per route)", "V1"),

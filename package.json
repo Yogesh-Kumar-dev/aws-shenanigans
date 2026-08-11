@@ -8,7 +8,9 @@
     "deploy:python": "pnpm --filter @aws-shenanigans/python run deploy",
     "deploy:node": "pnpm --filter @aws-shenanigans/node run deploy",
     "deploy:all": "pnpm -r run deploy",
-    "remove:python": "pnpm --filter @aws-shenanigans/python run remove",
-    "remove:node": "pnpm --filter @aws-shenanigans/node run remove"
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7"
   }
 }

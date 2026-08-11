@@ -6,10 +6,14 @@ useDotenv: true
 
 configValidationMode: error
 
+plugins:
+  - serverless-offline
+
 build:
   esbuild:
     bundle: true
     minify: false
+    sourcemap: true
     # Ship only the bundled handlers; do not package node_modules. @aws-sdk/* is
     # left external and resolved from the Node 20 runtime's built-in AWS SDK v3.
     # Without this, Serverless copies @aws-sdk from node_modules, which breaks
@@ -18,6 +22,9 @@ build:
       - "@aws-sdk/*"
 
 custom:
+  serverless-offline:
+    httpPort: 3000
+    noTimeout: true
   # Keep only the last 2 published Lambda versions; prune older ones after each deploy.
   prune:
     automatic: true

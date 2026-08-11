@@ -1,6 +1,8 @@
 // GET /docs — serve a Swagger UI page. The page loads the Swagger UI assets from
 // a CDN and points them at /openapi.json on this same origin, so "Try it out"
 // calls the live API directly (no CORS hop).
+import type { APIGatewayProxyResult } from "aws-lambda";
+
 const SWAGGER_VERSION = "5.17.14";
 
 const PAGE = `<!DOCTYPE html>
@@ -27,7 +29,7 @@ const PAGE = `<!DOCTYPE html>
   </body>
 </html>`;
 
-export async function handle() {
+export async function handle(): Promise<APIGatewayProxyResult> {
   return {
     statusCode: 200,
     headers: { "content-type": "text/html; charset=utf-8" },
