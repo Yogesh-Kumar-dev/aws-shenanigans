@@ -1,11 +1,12 @@
-// GET /openapi.json — serve the OpenAPI spec that Swagger UI reads.
+import { readFileSync } from "node:fs";
 import type { APIGatewayProxyResult } from "aws-lambda";
-import { openapi } from "../../lib/openapi.js";
+
+const spec = JSON.parse(readFileSync(new URL("../../../../openapi.json", import.meta.url), "utf-8"));
 
 export async function handle(): Promise<APIGatewayProxyResult> {
   return {
     statusCode: 200,
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(openapi),
+    body: JSON.stringify(spec),
   };
 }

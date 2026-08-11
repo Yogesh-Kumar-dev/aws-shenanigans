@@ -22,6 +22,7 @@ build:
       - "@aws-sdk/*"
 
 custom:
+  apiPrefix: /api
   serverless-offline:
     httpPort: 3000
     noTimeout: true
@@ -75,39 +76,39 @@ provider:
 functions:
   create-task:
     handler: functions/tasks/create.handle
-    description: Create a task (POST /tasks).
+    description: Create a task (POST ${self:custom.apiPrefix}/tasks).
     events:
       - httpApi:
           method: POST
-          path: /tasks
+          path: ${self:custom.apiPrefix}/tasks
   list-tasks:
     handler: functions/tasks/list.handle
-    description: List tasks with optional filters (GET /tasks).
+    description: List tasks with optional filters (GET ${self:custom.apiPrefix}/tasks).
     events:
       - httpApi:
           method: GET
-          path: /tasks
+          path: ${self:custom.apiPrefix}/tasks
   get-task:
     handler: functions/tasks/get.handle
-    description: Get a task by id (GET /tasks/{id}).
+    description: Get a task by id (GET ${self:custom.apiPrefix}/tasks/{id}).
     events:
       - httpApi:
           method: GET
-          path: /tasks/{id}
+          path: ${self:custom.apiPrefix}/tasks/{id}
   update-task:
     handler: functions/tasks/update.handle
-    description: Update a task (PUT /tasks/{id}).
+    description: Update a task (PUT ${self:custom.apiPrefix}/tasks/{id}).
     events:
       - httpApi:
           method: PUT
-          path: /tasks/{id}
+          path: ${self:custom.apiPrefix}/tasks/{id}
   delete-task:
     handler: functions/tasks/delete.handle
-    description: Delete a task (DELETE /tasks/{id}).
+    description: Delete a task (DELETE ${self:custom.apiPrefix}/tasks/{id}).
     events:
       - httpApi:
           method: DELETE
-          path: /tasks/{id}
+          path: ${self:custom.apiPrefix}/tasks/{id}
   # v2 — a single Lambda that handles every task route, switching on the HTTP
   # method internally (the "fat function" pattern). Contrast with the five
   # single-purpose functions above.
@@ -117,34 +118,34 @@ functions:
     events:
       - httpApi:
           method: POST
-          path: /v2/tasks
+          path: ${self:custom.apiPrefix}/v2/tasks
       - httpApi:
           method: GET
-          path: /v2/tasks
+          path: ${self:custom.apiPrefix}/v2/tasks
       - httpApi:
           method: GET
-          path: /v2/tasks/{id}
+          path: ${self:custom.apiPrefix}/v2/tasks/{id}
       - httpApi:
           method: PUT
-          path: /v2/tasks/{id}
+          path: ${self:custom.apiPrefix}/v2/tasks/{id}
       - httpApi:
           method: DELETE
-          path: /v2/tasks/{id}
+          path: ${self:custom.apiPrefix}/v2/tasks/{id}
 
   openapi:
     handler: functions/docs/openapi.handle
-    description: Serve the OpenAPI spec (GET /openapi.json).
+    description: Serve the OpenAPI spec (GET ${self:custom.apiPrefix}/openapi.json).
     events:
       - httpApi:
           method: GET
-          path: /openapi.json
+          path: ${self:custom.apiPrefix}/openapi.json
   docs:
     handler: functions/docs/swagger.handle
-    description: Serve the Swagger UI page (GET /docs).
+    description: Serve the Swagger UI page (GET ${self:custom.apiPrefix}/docs).
     events:
       - httpApi:
           method: GET
-          path: /docs
+          path: ${self:custom.apiPrefix}/docs
 
 resources:
   Resources:

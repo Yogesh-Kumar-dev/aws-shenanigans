@@ -18,6 +18,9 @@ venv/
 .serverless/
 .requirements/
 
+# Generated
+apps/node/openapi.json
+
 # TypeScript
 dist/
 

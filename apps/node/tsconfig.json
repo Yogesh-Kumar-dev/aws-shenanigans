@@ -15,6 +15,6 @@
     "declarationMap": true,
     "sourceMap": true
   },
-  "include": ["lib/**/*.ts", "functions/**/*.ts"],
+  "include": ["lib/**/*.ts", "functions/**/*.ts", "scripts/**/*.ts"],
   "exclude": ["node_modules", "dist", ".serverless", "**/*.test.ts"]
 }

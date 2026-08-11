@@ -1,30 +1,16 @@
-export type Priority = "low" | "medium" | "high";
+import type { z } from "zod";
+import type {
+  PrioritySchema,
+  TaskSchema,
+  TaskInputSchema,
+  TaskUpdateSchema,
+  ListQuerySchema,
+  ListResultSchema,
+} from "./openapi.js";
 
-export interface Task {
-  id: string;
-  title: string;
-  description: string;
-  done: boolean;
-  priority: Priority;
-  dueDate: string | null;
-  tags: string[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ListQuery {
-  done?: string;
-  priority?: string;
-  q?: string;
-  tag?: string;
-  dueBefore?: string;
-  dueAfter?: string;
-  sort?: string;
-  order?: string;
-  limit?: string;
-}
-
-export interface ListResult {
-  count: number;
-  items: Task[];
-}
+export type Priority = z.infer<typeof PrioritySchema>;
+export type Task = z.infer<typeof TaskSchema>;
+export type TaskInput = z.infer<typeof TaskInputSchema>;
+export type TaskUpdate = z.infer<typeof TaskUpdateSchema>;
+export type ListQuery = z.infer<typeof ListQuerySchema>;
+export type ListResult = z.infer<typeof ListResultSchema>;

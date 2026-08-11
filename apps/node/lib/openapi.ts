@@ -1,238 +1,240 @@
-// OpenAPI 3.0 spec for the tasks CRUD API. Served as JSON at GET /openapi.json
-// and rendered by the Swagger UI page at GET /docs. A relative server URL ("/")
-// makes Swagger "Try it out" call this same API on the same origin.
-//
-// The same five operations are exposed under two prefixes:
-//   /tasks       (v1) - one Lambda per route
-//   /v2/tasks    (v2) - a single Lambda routing on method
-// They behave identically, so we define the operations once and mount them
-// under both prefixes (see buildPaths at the bottom).
+import { z } from "zod";
+import { extendZodWithOpenApi, OpenAPIRegistry, OpenApiGeneratorV3 } from "@asteasolutions/zod-to-openapi";
 
-const Task = {
-  type: "object",
-  properties: {
-    id: { type: "string", format: "uuid", readOnly: true },
-    title: { type: "string" },
-    description: { type: "string" },
-    done: { type: "boolean" },
-    priority: { type: "string", enum: ["low", "medium", "high"] },
-    dueDate: { type: "string", format: "date-time", nullable: true },
-    tags: { type: "array", items: { type: "string" } },
-    createdAt: { type: "string", format: "date-time", readOnly: true },
-    updatedAt: { type: "string", format: "date-time", readOnly: true },
-  },
-};
+extendZodWithOpenApi(z);
 
-const TaskInput = {
-  type: "object",
-  required: ["title"],
-  properties: {
-    title: { type: "string", example: "Write the AWS demo" },
-    description: { type: "string", example: "Wire Swagger to DynamoDB" },
-    done: { type: "boolean", default: false },
-    priority: {
-      type: "string",
-      enum: ["low", "medium", "high"],
-      default: "medium",
-    },
-    dueDate: { type: "string", format: "date-time", example: "2026-08-01T00:00:00Z" },
-    tags: { type: "array", items: { type: "string" }, example: ["aws", "demo"] },
-  },
-};
+const registry = new OpenAPIRegistry();
 
-const TaskUpdate = {
-  ...TaskInput,
-  required: [],
-  description: "Any subset of the writable task fields.",
-};
+export const PrioritySchema = z.enum(["low", "medium", "high"]).openapi("Priority");
 
-const idParam = {
-  name: "id",
-  in: "path",
-  required: true,
-  schema: { type: "string" },
-  description: "Task id.",
-};
+export const TaskSchema = z
+  .object({
+    id: z.uuid(),
+    title: z.string(),
+    description: z.string(),
+    done: z.boolean(),
+    priority: PrioritySchema,
+    dueDate: z.iso.datetime().nullable(),
+    tags: z.array(z.string()),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  })
+  .openapi("Task");
 
-// GET (list) query-parameter filters.
-const listFilters = [
-  { name: "done", in: "query", schema: { type: "boolean" }, description: "Filter by completion state." },
-  {
-    name: "priority",
-    in: "query",
-    schema: { type: "string", enum: ["low", "medium", "high"] },
-    description: "Filter by exact priority.",
-  },
-  {
-    name: "q",
-    in: "query",
-    schema: { type: "string" },
-    description: "Case-insensitive substring match on title and description.",
-  },
-  { name: "tag", in: "query", schema: { type: "string" }, description: "Only tasks that include this tag." },
-  {
-    name: "dueBefore",
-    in: "query",
-    schema: { type: "string", format: "date-time" },
-    description: "Only tasks with dueDate before this ISO timestamp.",
-  },
-  {
-    name: "dueAfter",
-    in: "query",
-    schema: { type: "string", format: "date-time" },
-    description: "Only tasks with dueDate at/after this ISO timestamp.",
-  },
-  {
-    name: "sort",
-    in: "query",
-    schema: { type: "string", enum: ["createdAt", "dueDate", "priority", "title"], default: "createdAt" },
-    description: "Field to sort by.",
-  },
-  {
-    name: "order",
-    in: "query",
-    schema: { type: "string", enum: ["asc", "desc"], default: "asc" },
-    description: "Sort direction.",
-  },
-  {
-    name: "limit",
-    in: "query",
-    schema: { type: "integer", minimum: 1, maximum: 1000 },
-    description: "Maximum number of tasks to return.",
-  },
-];
+export const TaskInputSchema = z
+  .object({
+    title: z.string().openapi({ example: "Write the AWS demo" }),
+    description: z.string().optional().openapi({ example: "Wire Swagger to DynamoDB" }),
+    done: z.boolean().optional().openapi({ default: false }),
+    priority: PrioritySchema.optional().openapi({ default: "medium" }),
+    dueDate: z.iso.datetime().nullable().optional().openapi({ example: "2026-08-01T00:00:00Z" }),
+    tags: z.array(z.string()).optional().openapi({ example: ["aws", "demo"] }),
+  })
+  .openapi("TaskInput");
 
-// The collection endpoint (list + create) and the item endpoint (get/update/
-// delete), defined once and mounted under each version prefix below.
-const collection: Record<string, any> = {
-  get: {
-    summary: "List tasks",
-    operationId: "listTasks",
-    parameters: listFilters,
-    responses: {
-      200: {
-        description: "Matching tasks.",
-        content: {
-          "application/json": {
-            schema: {
-              type: "object",
-              properties: {
-                count: { type: "integer" },
-                items: { type: "array", items: { $ref: "#/components/schemas/Task" } },
-              },
-            },
-          },
-        },
-      },
+export const TaskUpdateSchema = z
+  .object({
+    title: z.string().optional(),
+    description: z.string().optional(),
+    done: z.boolean().optional(),
+    priority: PrioritySchema.optional(),
+    dueDate: z.iso.datetime().nullable().optional(),
+    tags: z.array(z.string()).optional(),
+  })
+  .openapi("TaskUpdate");
+
+export const ListResultSchema = z
+  .object({
+    count: z.number(),
+    items: z.array(TaskSchema),
+  })
+  .openapi("ListResult");
+
+const idParam = z.object({
+  id: z.string().openapi({ param: { name: "id", in: "path" }, description: "Task id." }),
+});
+
+export const ListQuerySchema = z.object({
+  done: z.string().optional().openapi({ param: { name: "done", in: "query" }, description: "Filter by completion state." }),
+  priority: z.enum(["low", "medium", "high"]).optional().openapi({ param: { name: "priority", in: "query" }, description: "Filter by exact priority." }),
+  q: z.string().optional().openapi({ param: { name: "q", in: "query" }, description: "Case-insensitive substring match on title and description." }),
+  tag: z.string().optional().openapi({ param: { name: "tag", in: "query" }, description: "Only tasks that include this tag." }),
+  dueBefore: z.iso.datetime().optional().openapi({ param: { name: "dueBefore", in: "query" }, description: "Only tasks with dueDate before this ISO timestamp." }),
+  dueAfter: z.iso.datetime().optional().openapi({ param: { name: "dueAfter", in: "query" }, description: "Only tasks with dueDate at/after this ISO timestamp." }),
+  sort: z.enum(["createdAt", "dueDate", "priority", "title"]).optional().openapi({ param: { name: "sort", in: "query" }, description: "Field to sort by." }),
+  order: z.enum(["asc", "desc"]).optional().openapi({ param: { name: "order", in: "query" }, description: "Sort direction." }),
+  limit: z.string().optional().openapi({ param: { name: "limit", in: "query" }, description: "Maximum number of tasks to return." }),
+});
+
+const listFilters = { query: ListQuerySchema };
+
+registry.registerPath({
+  method: "get",
+  path: "/api/tasks",
+  tags: ["Tasks (v1)"],
+  operationId: "listTasksV1",
+  summary: "List tasks",
+  request: listFilters,
+  responses: {
+    200: {
+      description: "Matching tasks.",
+      content: { "application/json": { schema: ListResultSchema } },
     },
   },
-  post: {
-    summary: "Create a task",
-    operationId: "createTask",
-    requestBody: {
-      required: true,
-      content: { "application/json": { schema: { $ref: "#/components/schemas/TaskInput" } } },
-    },
-    responses: {
-      201: {
-        description: "Created task.",
-        content: { "application/json": { schema: { $ref: "#/components/schemas/Task" } } },
-      },
-      400: { $ref: "#/components/responses/BadRequest" },
-    },
-  },
-};
+});
 
-const item: Record<string, any> = {
-  get: {
-    summary: "Get a task by id",
-    operationId: "getTask",
-    parameters: [idParam],
-    responses: {
-      200: {
-        description: "The task.",
-        content: { "application/json": { schema: { $ref: "#/components/schemas/Task" } } },
-      },
-      404: { $ref: "#/components/responses/NotFound" },
+registry.registerPath({
+  method: "post",
+  path: "/api/tasks",
+  tags: ["Tasks (v1)"],
+  operationId: "createTaskV1",
+  summary: "Create a task",
+  request: {
+    body: { required: true, content: { "application/json": { schema: TaskInputSchema } } },
+  },
+  responses: {
+    201: {
+      description: "Created task.",
+      content: { "application/json": { schema: TaskSchema } },
     },
   },
-  put: {
-    summary: "Update a task",
-    operationId: "updateTask",
-    parameters: [idParam],
-    requestBody: {
-      required: true,
-      content: { "application/json": { schema: { $ref: "#/components/schemas/TaskUpdate" } } },
-    },
-    responses: {
-      200: {
-        description: "The updated task.",
-        content: { "application/json": { schema: { $ref: "#/components/schemas/Task" } } },
-      },
-      400: { $ref: "#/components/responses/BadRequest" },
-      404: { $ref: "#/components/responses/NotFound" },
-    },
-  },
-  delete: {
-    summary: "Delete a task",
-    operationId: "deleteTask",
-    parameters: [idParam],
-    responses: {
-      204: { description: "Deleted." },
-      404: { $ref: "#/components/responses/NotFound" },
-    },
-  },
-};
+});
 
-// Clone a path-item and stamp a tag + unique operationId suffix onto each op,
-// so both versions can coexist in one spec.
-function tagged(pathItem: Record<string, any>, tag: string, suffix: string): Record<string, any> {
-  const out: Record<string, any> = {};
-  for (const [method, op] of Object.entries(pathItem)) {
-    out[method] = { ...op, tags: [tag], operationId: `${op.operationId}${suffix}` };
-  }
-  return out;
+registry.registerPath({
+  method: "get",
+  path: "/api/tasks/{id}",
+  tags: ["Tasks (v1)"],
+  operationId: "getTaskV1",
+  summary: "Get a task by id",
+  request: { params: idParam },
+  responses: {
+    200: {
+      description: "The task.",
+      content: { "application/json": { schema: TaskSchema } },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "put",
+  path: "/api/tasks/{id}",
+  tags: ["Tasks (v1)"],
+  operationId: "updateTaskV1",
+  summary: "Update a task",
+  request: {
+    params: idParam,
+    body: { required: true, content: { "application/json": { schema: TaskUpdateSchema } } },
+  },
+  responses: {
+    200: {
+      description: "The updated task.",
+      content: { "application/json": { schema: TaskSchema } },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/tasks/{id}",
+  tags: ["Tasks (v1)"],
+  operationId: "deleteTaskV1",
+  summary: "Delete a task",
+  request: { params: idParam },
+  responses: {
+    204: { description: "Deleted." },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/v2/tasks",
+  tags: ["Tasks (v2)"],
+  operationId: "listTasksV2",
+  summary: "List tasks",
+  request: listFilters,
+  responses: {
+    200: {
+      description: "Matching tasks.",
+      content: { "application/json": { schema: ListResultSchema } },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/v2/tasks",
+  tags: ["Tasks (v2)"],
+  operationId: "createTaskV2",
+  summary: "Create a task",
+  request: {
+    body: { required: true, content: { "application/json": { schema: TaskInputSchema } } },
+  },
+  responses: {
+    201: {
+      description: "Created task.",
+      content: { "application/json": { schema: TaskSchema } },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/v2/tasks/{id}",
+  tags: ["Tasks (v2)"],
+  operationId: "getTaskV2",
+  summary: "Get a task by id",
+  request: { params: idParam },
+  responses: {
+    200: {
+      description: "The task.",
+      content: { "application/json": { schema: TaskSchema } },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "put",
+  path: "/api/v2/tasks/{id}",
+  tags: ["Tasks (v2)"],
+  operationId: "updateTaskV2",
+  summary: "Update a task",
+  request: {
+    params: idParam,
+    body: { required: true, content: { "application/json": { schema: TaskUpdateSchema } } },
+  },
+  responses: {
+    200: {
+      description: "The updated task.",
+      content: { "application/json": { schema: TaskSchema } },
+    },
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/v2/tasks/{id}",
+  tags: ["Tasks (v2)"],
+  operationId: "deleteTaskV2",
+  summary: "Delete a task",
+  request: { params: idParam },
+  responses: {
+    204: { description: "Deleted." },
+  },
+});
+
+const generator = new OpenApiGeneratorV3(registry.definitions);
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function generateSpec(): Record<string, any> {
+  return generator.generateDocument({
+    openapi: "3.0.3",
+    info: {
+      title: "Tasks CRUD API",
+      version: "1.0.0",
+      description:
+        "A learning demo: Swagger UI -> API Gateway (HTTP API) -> Lambda -> DynamoDB. " +
+        "v1 routes use one Lambda per route; v2 routes use a single Lambda that switches on method.",
+    },
+    servers: [{ url: "/", description: "This deployment" }],
+  });
 }
-
-function buildPaths(): Record<string, Record<string, any>> {
-  return {
-    "/tasks": tagged(collection, "tasks (v1 - function per route)", "V1"),
-    "/tasks/{id}": tagged(item, "tasks (v1 - function per route)", "V1"),
-    "/v2/tasks": tagged(collection, "tasks (v2 - single Lambda)", "V2"),
-    "/v2/tasks/{id}": tagged(item, "tasks (v2 - single Lambda)", "V2"),
-  };
-}
-
-export const openapi = {
-  openapi: "3.0.3",
-  info: {
-    title: "Tasks CRUD API",
-    version: "1.0.0",
-    description:
-      "A learning demo: Swagger UI -> API Gateway (HTTP API) -> Lambda -> DynamoDB. " +
-      "v1 routes use one Lambda per route; v2 routes use a single Lambda that switches on method.",
-  },
-  servers: [{ url: "/", description: "This deployment" }],
-  paths: buildPaths(),
-  components: {
-    schemas: { Task, TaskInput, TaskUpdate },
-    responses: {
-      BadRequest: {
-        description: "Invalid request.",
-        content: {
-          "application/json": {
-            schema: { type: "object", properties: { message: { type: "string" } } },
-          },
-        },
-      },
-      NotFound: {
-        description: "Task not found.",
-        content: {
-          "application/json": {
-            schema: { type: "object", properties: { message: { type: "string" } } },
-          },
-        },
-      },
-    },
-  },
-};
