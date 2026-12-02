@@ -1,0 +1,43 @@
+name: ci-fastapi
+
+# Test-only for now. Deploying to EC2 is a separate step (see apps/fastapi/README.md).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/fastapi/**"
+      - ".github/workflows/ci-fastapi.yml"
+  pull_request:
+    paths:
+      - "apps/fastapi/**"
+      - ".github/workflows/ci-fastapi.yml"
+
+defaults:
+  run:
+    working-directory: apps/fastapi
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/fastapi/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: black --check .
+      - run: pytest
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image and hit /health
+        run: |
+          docker build -t fastapi-tasks .
+          docker run -d --name api -p 8000:8000 fastapi-tasks
+          for i in $(seq 1 20); do curl -fs localhost:8000/health && exit 0; sleep 1; done
+          docker logs api; exit 1
