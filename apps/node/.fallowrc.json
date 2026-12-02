@@ -1,5 +1,6 @@
 {
   "entry": [
+    "functions/auth/authorizer.ts",
     "functions/tasks/create.ts",
     "functions/tasks/list.ts",
     "functions/tasks/get.ts",
@@ -12,6 +13,7 @@
     "functions/comments/delete.ts",
     "functions/tasks-v2/handler.ts",
     "functions/docs/openapi.ts",
-    "functions/docs/swagger.ts"
+    "functions/docs/swagger.ts",
+    "scripts/check-route-auth.ts"
   ]
 }

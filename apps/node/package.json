@@ -7,6 +7,7 @@
   "scripts": {
     "build": "tsc && pnpm generate:openapi",
     "generate:openapi": "tsx scripts/generate-openapi.ts",
+    "check:auth": "tsx scripts/check-route-auth.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
@@ -27,6 +28,7 @@
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
     "@aws-sdk/client-dynamodb": "^3.600.0",
+    "@aws-sdk/client-ssm": "^3.1182.0",
     "@aws-sdk/lib-dynamodb": "^3.600.0",
     "zod": "^4.4.3"
   },
@@ -41,6 +43,7 @@
     "lint-staged": "^17.3.0",
     "openapi-to-postmanv2": "^6.3.2",
     "serverless": "^4.0.0",
+    "serverless-global-authorizer": "1.0.2",
     "serverless-offline": "^14.8.0",
     "tsx": "^4.23.12",
     "typescript": "~6.0.3",

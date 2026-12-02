@@ -30,15 +30,25 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
         working-directory: .
+      # The deploy role's OIDC trust policy only allows refs/heads/main, so PRs
+      # run without AWS credentials (and should: PR code never gets the deploy role).
       - uses: aws-actions/configure-aws-credentials@v4
+        if: github.event_name == 'push'
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ap-south-2
       - run: pnpm lint
       - run: pnpm test
+      # `serverless package` needs AWS credentials, so it only runs on push.
+      # The deploy job repeats package + check:auth on the exact artifact it deploys.
       - run: pnpm exec serverless package
+        if: github.event_name == 'push'
         env:
           SERVERLESS_ACCESS_KEY: ${{ secrets.SERVERLESS_ACCESS_KEY }}
+      # Fail if any route (other than /docs, /openapi.json) is missing the
+      # authorizer, e.g. if serverless-global-authorizer stops working on v4.
+      - run: pnpm check:auth
+        if: github.event_name == 'push'
 
   deploy:
     needs: test
@@ -60,7 +70,12 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ap-south-2
-      - run: pnpm --filter @aws-shenanigans/node run deploy
-        working-directory: .
+      # Package, verify every route has the authorizer, then deploy that exact
+      # package, so an unprotected route can never reach AWS.
+      - run: pnpm exec serverless package
+        env:
+          SERVERLESS_ACCESS_KEY: ${{ secrets.SERVERLESS_ACCESS_KEY }}
+      - run: pnpm check:auth
+      - run: pnpm exec serverless deploy --package .serverless
         env:
           SERVERLESS_ACCESS_KEY: ${{ secrets.SERVERLESS_ACCESS_KEY }}

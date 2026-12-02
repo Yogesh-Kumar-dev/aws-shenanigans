@@ -1,4 +1,5 @@
-STAGED_JS=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|js)$')
+# grep exits 1 when nothing matches; husky runs hooks with `sh -e`, so don't let that abort.
+STAGED_JS=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|js)$' || true)
 if [ -n "$STAGED_JS" ] && echo "$STAGED_JS" | xargs grep -l 'debugger' 2>/dev/null; then
   echo "❌ Found 'debugger' statement(s) in staged files. Remove them before committing."
   exit 1

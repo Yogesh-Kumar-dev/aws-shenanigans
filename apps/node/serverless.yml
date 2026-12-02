@@ -8,6 +8,11 @@ configValidationMode: error
 
 plugins:
   - serverless-offline
+  # Applies custom.globalAuthorizer to every httpApi event that doesn't set its
+  # own `authorizer` or opt out with `globalAuthorizerEnabled: false`.
+  # Third-party and unmaintained since 2023 (peer range stops at v3), so CI also
+  # checks the packaged template: see scripts/check-route-auth.ts.
+  - serverless-global-authorizer
 
 build:
   esbuild:
@@ -33,6 +38,11 @@ custom:
   stage: ${opt:stage, env:STAGE, 'dev'}
   region: ${opt:region, env:AWS_REGION, 'ap-south-2'}
   tableName: ${self:service}-${self:custom.stage}-tasks
+  apiKeyParam: /${self:service}/${self:custom.stage}/api-key
+  globalAuthorizer:
+    httpApi:
+      authorizer:
+        name: apiKeyAuth
   commentsTableName: ${self:service}-${self:custom.stage}-comments
 
 provider:
@@ -50,11 +60,24 @@ provider:
   deploymentPrefix: serverless
   httpApi:
     cors: true
+    authorizers:
+      apiKeyAuth:
+        type: request
+        functionName: authorizer
+        # Missing header -> API Gateway returns 401 without invoking the authorizer.
+        identitySource:
+          - $request.header.x-api-key
+        payloadVersion: "2.0"
+        enableSimpleResponses: true
+        # Cache allow/deny per key for 5 minutes (fewer authorizer invocations;
+        # a rotated-out key keeps working for up to this long).
+        resultTtlInSeconds: 300
   environment:
     STAGE: ${self:custom.stage}
     LOG_LEVEL: ${env:LOG_LEVEL, 'INFO'}
     TASKS_TABLE: ${self:custom.tableName}
     COMMENTS_TABLE: ${self:custom.commentsTableName}
+    API_KEY_PARAM: ${self:custom.apiKeyParam}
   iam:
     role:
       statements:
@@ -86,8 +109,26 @@ provider:
             - dynamodb:BatchWriteItem
           Resource:
             - !GetAtt CommentsTable.Arn
+        # Authorizer reads the API key (SecureString) from SSM.
+        - Effect: Allow
+          Action:
+            - ssm:GetParameter
+          Resource:
+            - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${self:custom.apiKeyParam}
+        - Effect: Allow
+          Action:
+            - kms:Decrypt
+          Resource: "*"
+          Condition:
+            StringEquals:
+              kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
 
 functions:
+  # Lambda authorizer for every API route (wired up via custom.globalAuthorizer).
+  authorizer:
+    handler: functions/auth/authorizer.handle
+    description: Checks the x-api-key header against the key(s) in SSM.
+
   create-task:
     handler: functions/tasks/create.handle
     description: Create a task (POST ${self:custom.apiPrefix}/tasks).
@@ -208,6 +249,8 @@ functions:
       - httpApi:
           method: GET
           path: ${self:custom.apiPrefix}/openapi.json
+          # Public, so the Swagger UI page can load the spec.
+          globalAuthorizerEnabled: false
   docs:
     handler: functions/docs/swagger.handle
     description: Serve the Swagger UI page (GET ${self:custom.apiPrefix}/docs).
@@ -215,6 +258,7 @@ functions:
       - httpApi:
           method: GET
           path: ${self:custom.apiPrefix}/docs
+          globalAuthorizerEnabled: false
 
 resources:
   Resources:
