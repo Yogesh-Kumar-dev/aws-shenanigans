@@ -33,6 +33,7 @@ custom:
   stage: ${opt:stage, env:STAGE, 'dev'}
   region: ${opt:region, env:AWS_REGION, 'ap-south-2'}
   tableName: ${self:service}-${self:custom.stage}-tasks
+  commentsTableName: ${self:service}-${self:custom.stage}-comments
 
 provider:
   name: aws
@@ -53,6 +54,7 @@ provider:
     STAGE: ${self:custom.stage}
     LOG_LEVEL: ${env:LOG_LEVEL, 'INFO'}
     TASKS_TABLE: ${self:custom.tableName}
+    COMMENTS_TABLE: ${self:custom.commentsTableName}
   iam:
     role:
       statements:
@@ -72,6 +74,18 @@ provider:
             - dynamodb:Scan
           Resource:
             - !GetAtt TasksTable.Arn
+        # Comments are always accessed by their parent task (partition key), so
+        # Query replaces Scan; BatchWriteItem powers the cascade on task delete.
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+            - dynamodb:GetItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+            - dynamodb:Query
+            - dynamodb:BatchWriteItem
+          Resource:
+            - !GetAtt CommentsTable.Arn
 
 functions:
   create-task:
@@ -109,12 +123,52 @@ functions:
       - httpApi:
           method: DELETE
           path: ${self:custom.apiPrefix}/tasks/{id}
+  # Comments — child resource nested under a task (one Lambda per route, v1).
+  # The task segment is named {id} (not {taskId}) to match the sibling
+  # /tasks/{id} routes. Using one name per path position avoids API Gateway's
+  # sibling path-variable conflicts and keeps the v2 router's params uniform.
+  create-comment:
+    handler: functions/comments/create.handle
+    description: Add a comment to a task (POST ${self:custom.apiPrefix}/tasks/{id}/comments).
+    events:
+      - httpApi:
+          method: POST
+          path: ${self:custom.apiPrefix}/tasks/{id}/comments
+  list-comments:
+    handler: functions/comments/list.handle
+    description: List a task's comments (GET ${self:custom.apiPrefix}/tasks/{id}/comments).
+    events:
+      - httpApi:
+          method: GET
+          path: ${self:custom.apiPrefix}/tasks/{id}/comments
+  get-comment:
+    handler: functions/comments/get.handle
+    description: Get one comment (GET ${self:custom.apiPrefix}/tasks/{id}/comments/{commentId}).
+    events:
+      - httpApi:
+          method: GET
+          path: ${self:custom.apiPrefix}/tasks/{id}/comments/{commentId}
+  update-comment:
+    handler: functions/comments/update.handle
+    description: Edit a comment (PUT ${self:custom.apiPrefix}/tasks/{id}/comments/{commentId}).
+    events:
+      - httpApi:
+          method: PUT
+          path: ${self:custom.apiPrefix}/tasks/{id}/comments/{commentId}
+  delete-comment:
+    handler: functions/comments/delete.handle
+    description: Delete a comment (DELETE ${self:custom.apiPrefix}/tasks/{id}/comments/{commentId}).
+    events:
+      - httpApi:
+          method: DELETE
+          path: ${self:custom.apiPrefix}/tasks/{id}/comments/{commentId}
+
   # v2 — a single Lambda that handles every task route, switching on the HTTP
   # method internally (the "fat function" pattern). Contrast with the five
   # single-purpose functions above.
   tasks-v2:
     handler: functions/tasks-v2/handler.handle
-    description: All task CRUD in one Lambda, routed by method (v2).
+    description: All task + comment CRUD in one Lambda, routed by method and path (v2).
     events:
       - httpApi:
           method: POST
@@ -131,6 +185,21 @@ functions:
       - httpApi:
           method: DELETE
           path: ${self:custom.apiPrefix}/v2/tasks/{id}
+      - httpApi:
+          method: POST
+          path: ${self:custom.apiPrefix}/v2/tasks/{id}/comments
+      - httpApi:
+          method: GET
+          path: ${self:custom.apiPrefix}/v2/tasks/{id}/comments
+      - httpApi:
+          method: GET
+          path: ${self:custom.apiPrefix}/v2/tasks/{id}/comments/{commentId}
+      - httpApi:
+          method: PUT
+          path: ${self:custom.apiPrefix}/v2/tasks/{id}/comments/{commentId}
+      - httpApi:
+          method: DELETE
+          path: ${self:custom.apiPrefix}/v2/tasks/{id}/comments/{commentId}
 
   openapi:
     handler: functions/docs/openapi.handle
@@ -160,3 +229,20 @@ resources:
         KeySchema:
           - AttributeName: id
             KeyType: HASH
+    CommentsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:custom.commentsTableName}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: taskId
+            AttributeType: S
+          - AttributeName: commentId
+            AttributeType: S
+        # taskId = partition key (all comments of a task live together),
+        # commentId = sort key (unique within the task).
+        KeySchema:
+          - AttributeName: taskId
+            KeyType: HASH
+          - AttributeName: commentId
+            KeyType: RANGE

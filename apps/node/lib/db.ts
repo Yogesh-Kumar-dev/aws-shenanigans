@@ -10,3 +10,4 @@ export const ddb = DynamoDBDocumentClient.from(client, {
 });
 
 export const TABLE: string = process.env.TASKS_TABLE!;
+export const COMMENTS_TABLE: string = process.env.COMMENTS_TABLE!;

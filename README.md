@@ -7,7 +7,7 @@ CloudFormation stack.
 | Service        | Runtime     | Path                         | What it does                                                        |
 | -------------- | ----------- | ---------------------------- | ------------------------------------------------------------------- |
 | `aws-automation` | Python 3.12 | [`apps/python`](apps/python) | `budget-alert`: daily AWS Free Tier usage report to Telegram.       |
-| `crud-api`       | Node.js 20  | [`apps/node`](apps/node)     | Tasks CRUD API (API Gateway + DynamoDB) with interactive Swagger UI at `/docs`. |
+| `crud-api`       | Node.js 20  | [`apps/node`](apps/node)     | Tasks CRUD API + nested Comments (API Gateway + DynamoDB) with Swagger UI at `/docs`. |
 
 Each app has its own `serverless.yml`, dependencies, `.env.example`, and README.
 See each app's README for details:

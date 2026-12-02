@@ -21,7 +21,29 @@ but demonstrate two Lambda architectures (see [Two versions](#two-versions)):
 | GET    | `/tasks`                   | `/v2/tasks`             | List tasks (filters below).    |
 | GET    | `/tasks/{id}`              | `/v2/tasks/{id}`        | Get a task by id.              |
 | PUT    | `/tasks/{id}`              | `/v2/tasks/{id}`        | Update writable fields.        |
-| DELETE | `/tasks/{id}`              | `/v2/tasks/{id}`        | Delete a task.                 |
+| DELETE | `/tasks/{id}`              | `/v2/tasks/{id}`        | Delete a task (and its comments). |
+
+### Comments (child of a task)
+
+| Method | v1 path                                  | v2 path                                     | Description                  |
+| ------ | ---------------------------------------- | ------------------------------------------- | ---------------------------- |
+| POST   | `/tasks/{id}/comments`                   | `/v2/tasks/{id}/comments`                   | Add a comment to a task.     |
+| GET    | `/tasks/{id}/comments`                   | `/v2/tasks/{id}/comments`                   | List a task's comments (oldest first). |
+| GET    | `/tasks/{id}/comments/{commentId}`       | `/v2/tasks/{id}/comments/{commentId}`       | Get one comment.             |
+| PUT    | `/tasks/{id}/comments/{commentId}`       | `/v2/tasks/{id}/comments/{commentId}`       | Edit a comment's `body`.     |
+| DELETE | `/tasks/{id}/comments/{commentId}`       | `/v2/tasks/{id}/comments/{commentId}`       | Delete a comment.            |
+
+Nested-resource rules:
+
+- **Parent check first.** Every comment route loads the task; a missing task
+  returns `404 No task found for id …`, even for list.
+- **Scoped lookups.** A comment is addressed by `(taskId, commentId)`, so a real
+  comment id under the wrong task is a 404, not a leak.
+- **Cascade delete.** `DELETE /tasks/{id}` deletes the task, then batch-deletes
+  its comments. If that cleanup fails it is logged, and the orphans are
+  unreachable because of the parent check.
+- The task segment is `{id}` (not `{taskId}`) so it matches the sibling
+  `/tasks/{id}` routes.
 
 Plus the docs routes:
 
@@ -38,10 +60,12 @@ their behavior is identical. Only the deployment shape differs:
 - **v1 — one Lambda per route** ([`functions/tasks/`](functions/tasks)). Five
   single-purpose functions (`create-task`, `list-tasks`, ...). Fine-grained IAM,
   metrics, and logs per route; a bad deploy only affects one route.
-- **v2 — one Lambda for everything** ([`functions/tasks-v2/handler.js`](functions/tasks-v2/handler.js)).
-  A single function wired to all `/v2/tasks*` routes that `switch`es on the HTTP
-  method. Fewer moving parts and one warm container for every route, but coarser
-  IAM/metrics/logs and a larger blast radius.
+- **v2 — one Lambda for everything** ([`functions/tasks-v2/handler.ts`](functions/tasks-v2/handler.ts)).
+  A single function wired to all `/v2/tasks*` routes, tasks and comments. With a
+  nested resource, the HTTP method alone is ambiguous (four different `GET`s),
+  so it routes on API Gateway's `routeKey` (method + path template). Fewer moving
+  parts and one warm container for every route, but coarser IAM/metrics/logs and
+  a larger blast radius.
 
 ### List filters
 
@@ -80,7 +104,21 @@ partition key `id`:
 | `createdAt`   | string   | ISO-8601, set on create.                 |
 | `updatedAt`   | string   | ISO-8601, set on create + update.        |
 
-> The list endpoint uses `Scan` + in-memory filtering for clarity. That is fine
+Comments live in a second table, `crud-api-<stage>-comments`:
+
+| Attribute   | Type   | Notes                                             |
+| ----------- | ------ | ------------------------------------------------- |
+| `taskId`    | string | **Partition key** — the parent task's `id`.       |
+| `commentId` | string | **Sort key** — UUID, unique within the task.      |
+| `body`      | string | Required, 1–2000 chars.                           |
+| `author`    | string | Optional, defaults to `anonymous`.                |
+| `createdAt` | string | ISO-8601, set on create.                          |
+| `updatedAt` | string | ISO-8601, set on create + update.                 |
+
+Because every comment of a task shares one partition, listing them is a single
+`Query` — the access pattern DynamoDB is built for — instead of a `Scan`.
+
+> The task list endpoint uses `Scan` + in-memory filtering for clarity. That is fine
 > for a demo; at scale you would model access patterns with a sort key / GSIs and
 > use `Query` + `FilterExpression` instead.
 
@@ -88,18 +126,22 @@ partition key `id`:
 
 ```text
 apps/node/
-|-- serverless.yml            # service: crud-api, 7 functions + DynamoDB table
+|-- serverless.yml            # service: crud-api, 13 functions + 2 DynamoDB tables
 |-- package.json
 |-- .env.example
 |-- events/                   # sample payloads for `serverless invoke local`
 |-- lib/
 |   |-- db.js                 # shared DynamoDB Document client
 |   |-- http.js               # json()/parseBody()/handler() + HttpError
-|   |-- tasks.js              # core CRUD ops, shared by v1 and v2
+|   |-- tasks-crud.ts         # core task CRUD ops, shared by v1 and v2
+|   |-- tasks-list.ts         # task list filters/sort
+|   |-- comments.ts           # comment CRUD (child of a task)
+|   |-- comments-cleanup.ts   # cascade delete of a task's comments
 |   `-- openapi.js            # the OpenAPI spec (paths, filters, schemas)
 `-- functions/
     |-- tasks/                # v1: create/list/get/update/delete (one Lambda each)
-    |-- tasks-v2/             # v2: single Lambda routing on HTTP method
+    |-- comments/             # v1: create/list/get/update/delete comments
+    |-- tasks-v2/             # v2: single Lambda routing on method + path
     `-- docs/                 # openapi.js (spec) + swagger.js (UI page)
 ```
 
@@ -114,6 +156,7 @@ Framework v4 built-in esbuild, so `node_modules` is not shipped raw.
 | `AWS_REGION`  | AWS region. Defaults to `ap-south-2`.                |
 | `LOG_LEVEL`   | Logging level. Defaults to `INFO`.                   |
 | `TASKS_TABLE` | DynamoDB table name. Set automatically from service/stage. |
+| `COMMENTS_TABLE` | Comments table name. Set automatically from service/stage. |
 
 Copy `.env.example` to `.env` for local development. `.env` is gitignored.
 
@@ -151,7 +194,7 @@ browser to use Swagger UI against the live stack.
 
 ## IAM
 
-The functions get least-privilege access to the tasks table only:
+Tasks table:
 
 ```yaml
 - dynamodb:PutItem
@@ -159,6 +202,17 @@ The functions get least-privilege access to the tasks table only:
 - dynamodb:UpdateItem
 - dynamodb:DeleteItem
 - dynamodb:Scan
+```
+
+Comments table (`Query` instead of `Scan`, plus `BatchWriteItem` for the cascade):
+
+```yaml
+- dynamodb:PutItem
+- dynamodb:GetItem
+- dynamodb:UpdateItem
+- dynamodb:DeleteItem
+- dynamodb:Query
+- dynamodb:BatchWriteItem
 ```
 
 plus the standard CloudWatch Logs permissions.

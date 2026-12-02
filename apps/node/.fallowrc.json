@@ -5,6 +5,11 @@
     "functions/tasks/get.ts",
     "functions/tasks/update.ts",
     "functions/tasks/delete.ts",
+    "functions/comments/create.ts",
+    "functions/comments/list.ts",
+    "functions/comments/get.ts",
+    "functions/comments/update.ts",
+    "functions/comments/delete.ts",
     "functions/tasks-v2/handler.ts",
     "functions/docs/openapi.ts",
     "functions/docs/swagger.ts"

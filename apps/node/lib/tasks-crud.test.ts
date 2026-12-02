@@ -5,6 +5,7 @@ import { HttpError } from "./http.js";
 vi.mock("./db.js", () => ({
   ddb: { send: vi.fn() },
   TABLE: "test-table",
+  COMMENTS_TABLE: "test-comments",
 }));
 
 import { ddb } from "./db.js";
@@ -95,7 +96,34 @@ describe("deleteTask", () => {
   it("deletes successfully", async () => {
     mockSend.mockResolvedValue({});
     await deleteTask("1");
-    expect(mockSend).toHaveBeenCalledOnce();
+    // 1 DeleteCommand for the task + 1 QueryCommand for its comments (none).
+    expect(mockSend).toHaveBeenCalledTimes(2);
+    expect(mockSend.mock.calls[0][0].constructor.name).toBe("DeleteCommand");
+    expect(mockSend.mock.calls[1][0].constructor.name).toBe("QueryCommand");
+  });
+
+  it("cascades to the task's comments", async () => {
+    mockSend
+      .mockResolvedValueOnce({}) // DeleteCommand (task)
+      .mockResolvedValueOnce({
+        Items: [
+          { taskId: "1", commentId: "a" },
+          { taskId: "1", commentId: "b" },
+        ],
+      }) // QueryCommand
+      .mockResolvedValueOnce({}); // BatchWriteCommand
+    await deleteTask("1");
+    const batch = mockSend.mock.calls[2][0];
+    expect(batch.constructor.name).toBe("BatchWriteCommand");
+    expect(batch.input.RequestItems["test-comments"]).toHaveLength(2);
+  });
+
+  it("still succeeds if comment cleanup fails", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockSend.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("throttled"));
+    await expect(deleteTask("1")).resolves.toBeUndefined();
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
   });
 
   it("throws 404 if task does not exist", async () => {

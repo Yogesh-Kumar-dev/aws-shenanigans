@@ -7,6 +7,7 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 
+import { deleteCommentsForTask } from "./comments-cleanup.js";
 import { ddb, TABLE } from "./db.js";
 import { HttpError } from "./http.js";
 import type { Priority, Task } from "./types.js";
@@ -121,5 +122,14 @@ export async function deleteTask(id: string | undefined): Promise<void> {
     );
   } catch (err: unknown) {
     handleConditionalError(err, id);
+  }
+
+  // Cascade to child comments. The task is deleted first: if cleanup then
+  // fails, the leftover comments are unreachable (every comment route checks
+  // the parent exists) rather than the task surviving with its comments gone.
+  try {
+    await deleteCommentsForTask(id);
+  } catch (err: unknown) {
+    console.error(`Task ${id} deleted but comment cleanup failed:`, err);
   }
 }

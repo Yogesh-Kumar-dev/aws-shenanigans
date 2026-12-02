@@ -1,0 +1,4 @@
+{
+  "pathParameters": { "id": "replace-with-an-existing-task-id", "commentId": "replace-with-an-existing-comment-id" },
+  "body": "{\"body\":\"Edited comment\"}"
+}

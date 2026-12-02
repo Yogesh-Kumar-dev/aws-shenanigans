@@ -222,6 +222,145 @@ registry.registerPath({
   },
 });
 
+// ---------------------------------------------------------------------------
+// Comments — child resource nested under a task: /tasks/{id}/comments
+// ---------------------------------------------------------------------------
+
+export const CommentSchema = z
+  .object({
+    taskId: z.uuid(),
+    commentId: z.uuid(),
+    body: z.string(),
+    author: z.string(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  })
+  .openapi("Comment");
+
+const CommentInputSchema = z
+  .object({
+    body: z.string().max(2000).openapi({ example: "Blocked on the IAM role, will retry tomorrow." }),
+    author: z.string().optional().openapi({ example: "yogesh", default: "anonymous" }),
+  })
+  .openapi("CommentInput");
+
+const CommentUpdateSchema = z
+  .object({
+    body: z.string().max(2000).openapi({ example: "IAM role fixed, deploy is green." }),
+  })
+  .openapi("CommentUpdate");
+
+export const CommentListResultSchema = z
+  .object({
+    count: z.number(),
+    items: z.array(CommentSchema),
+  })
+  .openapi("CommentListResult");
+
+const taskIdParam = z.object({
+  id: z.string().openapi({ param: { name: "id", in: "path" }, description: "Parent task id." }),
+});
+
+const commentParams = taskIdParam.extend({
+  commentId: z.string().openapi({ param: { name: "commentId", in: "path" }, description: "Comment id." }),
+});
+
+const notFound = { 404: { description: "Task (or comment) not found." } };
+
+// Comment routes are identical for v1 and v2 apart from the prefix and tag,
+// so register both from one definition.
+for (const [version, prefix] of [
+  ["V1", "/api"],
+  ["V2", "/api/v2"],
+] as const) {
+  const tags = [`Comments (${version.toLowerCase()})`];
+  const collection = `${prefix}/tasks/{id}/comments`;
+  const item = `${collection}/{commentId}`;
+
+  registry.registerPath({
+    method: "get",
+    path: collection,
+    tags,
+    operationId: `listComments${version}`,
+    summary: "List comments on a task (oldest first)",
+    request: { params: taskIdParam },
+    responses: {
+      200: {
+        description: "The task's comments.",
+        content: { "application/json": { schema: CommentListResultSchema } },
+      },
+      ...notFound,
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: collection,
+    tags,
+    operationId: `createComment${version}`,
+    summary: "Add a comment to a task",
+    request: {
+      params: taskIdParam,
+      body: { required: true, content: { "application/json": { schema: CommentInputSchema } } },
+    },
+    responses: {
+      201: {
+        description: "Created comment.",
+        content: { "application/json": { schema: CommentSchema } },
+      },
+      ...notFound,
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: item,
+    tags,
+    operationId: `getComment${version}`,
+    summary: "Get a comment",
+    request: { params: commentParams },
+    responses: {
+      200: {
+        description: "The comment.",
+        content: { "application/json": { schema: CommentSchema } },
+      },
+      ...notFound,
+    },
+  });
+
+  registry.registerPath({
+    method: "put",
+    path: item,
+    tags,
+    operationId: `updateComment${version}`,
+    summary: "Edit a comment's body",
+    request: {
+      params: commentParams,
+      body: { required: true, content: { "application/json": { schema: CommentUpdateSchema } } },
+    },
+    responses: {
+      200: {
+        description: "The updated comment.",
+        content: { "application/json": { schema: CommentSchema } },
+      },
+      ...notFound,
+    },
+  });
+
+  registry.registerPath({
+    method: "delete",
+    path: item,
+    tags,
+    operationId: `deleteComment${version}`,
+    summary: "Delete a comment",
+    request: { params: commentParams },
+    responses: {
+      204: { description: "Deleted." },
+      ...notFound,
+    },
+  });
+}
+
 const generator = new OpenApiGeneratorV3(registry.definitions);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
