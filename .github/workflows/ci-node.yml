@@ -39,6 +39,9 @@ jobs:
       - run: pnpm exec serverless package
         env:
           SERVERLESS_ACCESS_KEY: ${{ secrets.SERVERLESS_ACCESS_KEY }}
+      # Fail if any route (other than /docs, /openapi.json) is missing the
+      # authorizer, e.g. if serverless-global-authorizer stops working on v4.
+      - run: pnpm check:auth
 
   deploy:
     needs: test

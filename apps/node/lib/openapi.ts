@@ -5,6 +5,16 @@ extendZodWithOpenApi(z);
 
 const registry = new OpenAPIRegistry();
 
+// Every documented route needs the x-api-key header (checked by the Lambda
+// authorizer). Applied document-wide below; /docs and /openapi.json are not in
+// the spec, so they stay public. Swagger UI shows an "Authorize" button for it.
+const apiKeyAuth = registry.registerComponent("securitySchemes", "ApiKeyAuth", {
+  type: "apiKey",
+  in: "header",
+  name: "x-api-key",
+  description: "API key, stored in SSM at /crud-api/<stage>/api-key.",
+});
+
 export const PrioritySchema = z.enum(["low", "medium", "high"]).openapi("Priority");
 
 export const TaskSchema = z
@@ -375,5 +385,6 @@ export function generateSpec(): Record<string, any> {
         "v1 routes use one Lambda per route; v2 routes use a single Lambda that switches on method.",
     },
     servers: [{ url: "/", description: "This deployment" }],
+    security: [{ [apiKeyAuth.name]: [] }],
   });
 }

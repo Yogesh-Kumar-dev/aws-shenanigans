@@ -52,6 +52,51 @@ Plus the docs routes:
 | GET    | `/openapi.json`  | The OpenAPI 3.0 spec (both versions).|
 | GET    | `/docs`          | Swagger UI (interactive docs).       |
 
+## Authentication
+
+Every API route (v1 and v2, tasks and comments) is protected by a **Lambda
+authorizer** that checks an `x-api-key` header. `/docs` and `/openapi.json` stay
+public so Swagger UI can load.
+
+```text
+client --x-api-key--> API Gateway --> authorizer Lambda --allow--> route Lambda
+```
+
+| Request                     | Result                                             |
+| --------------------------- | -------------------------------------------------- |
+| No `x-api-key` header       | `401`, answered by API Gateway (authorizer not called). |
+| Wrong key                   | `403`.                                             |
+| Right key                   | Route runs as normal.                              |
+
+- **The key** is a SecureString in SSM at `/crud-api/<stage>/api-key`. Create
+  it once per stage, before or after deploying (until it exists, every request
+  is denied):
+
+  ```bash
+  aws ssm put-parameter --region ap-south-2 --type SecureString \
+    --name /crud-api/dev/api-key --value "$(openssl rand -hex 32)"
+  ```
+
+- **Rotation:** the parameter can hold several comma-separated keys. Set it to
+  `old,new`, move clients to `new`, then set it to `new`. Old keys keep working
+  for up to ~5 minutes afterwards (API Gateway caches decisions for
+  `resultTtlInSeconds: 300`, and the authorizer caches the SSM value).
+- **Fails closed:** if SSM can't be read, requests are denied.
+- **Swagger UI:** click **Authorize**, paste the key, then use "Try it out".
+- **How it's applied:** the
+  [`serverless-global-authorizer`](https://www.npmjs.com/package/serverless-global-authorizer)
+  plugin adds the authorizer to every `httpApi` event; the docs routes opt out
+  with `globalAuthorizerEnabled: false`. The plugin is pinned to `1.0.2` and
+  hasn't been updated since 2023, so CI runs `pnpm check:auth` after
+  `serverless package` and fails if any route in the generated CloudFormation is
+  missing the authorizer.
+- **Local:** `serverless offline` runs the authorizer too (it needs AWS access
+  to SSM); add `--noAuth` to skip it.
+
+```bash
+curl -H "x-api-key: $API_KEY" "$API_URL/tasks"
+```
+
 ## Two versions
 
 Both versions call the same core operations in [`lib/tasks.js`](lib/tasks.js), so
@@ -84,7 +129,7 @@ their behavior is identical. Only the deployment shape differs:
 Example:
 
 ```bash
-curl "$API_URL/tasks?done=false&priority=high&q=demo&sort=dueDate&order=asc&limit=10"
+curl -H "x-api-key: $API_KEY" "$API_URL/tasks?done=false&priority=high&q=demo&sort=dueDate&order=asc&limit=10"
 ```
 
 ## Data model
@@ -126,7 +171,7 @@ Because every comment of a task shares one partition, listing them is a single
 
 ```text
 apps/node/
-|-- serverless.yml            # service: crud-api, 13 functions + 2 DynamoDB tables
+|-- serverless.yml            # service: crud-api, 14 functions + 2 DynamoDB tables
 |-- package.json
 |-- .env.example
 |-- events/                   # sample payloads for `serverless invoke local`
@@ -137,8 +182,13 @@ apps/node/
 |   |-- tasks-list.ts         # task list filters/sort
 |   |-- comments.ts           # comment CRUD (child of a task)
 |   |-- comments-cleanup.ts   # cascade delete of a task's comments
+|   |-- authorizer.ts         # API key check (SSM, constant-time compare)
 |   `-- openapi.js            # the OpenAPI spec (paths, filters, schemas)
+|-- scripts/
+|   |-- generate-openapi.ts
+|   `-- check-route-auth.ts   # CI: every route except docs has the authorizer
 `-- functions/
+    |-- auth/                 # Lambda authorizer
     |-- tasks/                # v1: create/list/get/update/delete (one Lambda each)
     |-- comments/             # v1: create/list/get/update/delete comments
     |-- tasks-v2/             # v2: single Lambda routing on method + path
@@ -157,6 +207,7 @@ Framework v4 built-in esbuild, so `node_modules` is not shipped raw.
 | `LOG_LEVEL`   | Logging level. Defaults to `INFO`.                   |
 | `TASKS_TABLE` | DynamoDB table name. Set automatically from service/stage. |
 | `COMMENTS_TABLE` | Comments table name. Set automatically from service/stage. |
+| `API_KEY_PARAM` | SSM parameter holding the API key(s). Set automatically. |
 
 Copy `.env.example` to `.env` for local development. `.env` is gitignored.
 
@@ -215,4 +266,5 @@ Comments table (`Query` instead of `Scan`, plus `BatchWriteItem` for the cascade
 - dynamodb:BatchWriteItem
 ```
 
-plus the standard CloudWatch Logs permissions.
+Authorizer: `ssm:GetParameter` on `/crud-api/<stage>/api-key`, and
+`kms:Decrypt` only via SSM. Plus the standard CloudWatch Logs permissions.
