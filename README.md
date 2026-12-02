@@ -1,19 +1,22 @@
 # aws-shenanigans
 
-A multi-runtime AWS Serverless playground. Each runtime is a self-contained
-Serverless Framework v4 service under `apps/`, deployed as its own independent
-CloudFormation stack.
+A multi-runtime AWS playground. Each app under `apps/` is self-contained and
+deployed as its own independent CloudFormation stack: the Serverless Framework v4
+services run on Lambda, and `fastapi` runs in Docker on EC2.
 
 | Service        | Runtime     | Path                         | What it does                                                        |
 | -------------- | ----------- | ---------------------------- | ------------------------------------------------------------------- |
 | `aws-automation` | Python 3.12 | [`apps/python`](apps/python) | `budget-alert`: daily AWS Free Tier usage report to Telegram.       |
 | `crud-api`       | Node.js 20  | [`apps/node`](apps/node)     | Tasks CRUD API + nested Comments (API Gateway + DynamoDB) with Swagger UI at `/docs`. |
+| `fastapi`        | Python 3.12 | [`apps/fastapi`](apps/fastapi) | Same Tasks → Comments API in FastAPI, for EC2 (Docker + its own DynamoDB tables). |
 
-Each app has its own `serverless.yml`, dependencies, `.env.example`, and README.
+Each app has its own dependencies, `.env.example`, README, and deploy config
+(`serverless.yml` for the Lambda apps, `infra/dynamodb.yml` + `Dockerfile` for `fastapi`).
 See each app's README for details:
 
 - [apps/python/functions/budget_alert/README.md](apps/python/functions/budget_alert/README.md)
 - [apps/node/README.md](apps/node/README.md)
+- [apps/fastapi/README.md](apps/fastapi/README.md)
 
 ## Layout
 
@@ -29,12 +32,18 @@ aws-shenanigans/
 |   |   |-- requirements*.txt
 |   |   |-- functions/budget_alert/
 |   |   `-- tests/
-|   `-- node/                 # Node.js runtime (service: crud-api)
-|       |-- serverless.yml
-|       |-- package.json
-|       |-- lib/              # shared db client, http helpers, OpenAPI spec
-|       |-- events/
-|       `-- functions/        # tasks/ (CRUD) + docs/ (Swagger UI + spec)
+|   |-- node/                 # Node.js runtime (service: crud-api)
+|   |   |-- serverless.yml
+|   |   |-- package.json
+|   |   |-- lib/              # shared db client, http helpers, OpenAPI spec
+|   |   |-- events/
+|   |   `-- functions/        # tasks/ + comments/ (CRUD), tasks-v2/, docs/
+|   `-- fastapi/              # FastAPI on EC2 (same Tasks -> Comments API)
+|       |-- app/              # routers, schemas, repositories (memory/DynamoDB)
+|       |-- infra/            # CloudFormation: tables + EC2 role
+|       |-- tests/
+|       |-- Dockerfile
+|       `-- docker-compose.yml
 `-- README.md
 ```
 

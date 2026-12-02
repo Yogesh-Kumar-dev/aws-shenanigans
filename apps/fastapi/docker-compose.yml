@@ -1,0 +1,35 @@
+# Local development: the API + DynamoDB Local, no AWS account needed.
+#
+#   docker compose up --build
+#   open http://localhost:8000/api/docs
+#
+# On EC2 you run only the `api` service against real DynamoDB (see README).
+services:
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
+    ports:
+      - "8001:8000"
+
+  create-tables:
+    build: .
+    depends_on:
+      - dynamodb-local
+    environment: &local-env
+      STORAGE: dynamodb
+      AWS_REGION: ap-south-2
+      DYNAMODB_ENDPOINT_URL: http://dynamodb-local:8000
+      # DynamoDB Local accepts any credentials.
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+    command: ["python", "-m", "scripts.create_local_tables"]
+    restart: on-failure
+
+  api:
+    build: .
+    depends_on:
+      create-tables:
+        condition: service_completed_successfully
+    environment: *local-env
+    ports:
+      - "8000:8000"

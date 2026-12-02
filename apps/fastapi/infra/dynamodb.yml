@@ -1,0 +1,106 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  FastAPI tasks/comments API - its own DynamoDB tables (separate from the Node
+  crud-api stack) plus an EC2 instance profile that can use only these tables.
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedPattern: "[a-z0-9-]+"
+
+Resources:
+  TasksTable:
+    Type: AWS::DynamoDB::Table
+    # Keep the data if the stack is deleted by mistake.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub fastapi-${Stage}-tasks
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  CommentsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub fastapi-${Stage}-comments
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: taskId
+          AttributeType: S
+        - AttributeName: commentId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: taskId
+          KeyType: HASH
+        - AttributeName: commentId
+          KeyType: RANGE
+
+  # Least-privilege access to exactly these two tables. Attach it to the EC2
+  # instance's role, or use the instance profile below for a new instance.
+  TablesAccessPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub fastapi-${Stage}-dynamodb-access
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TasksTable
+            Effect: Allow
+            Action:
+              - dynamodb:PutItem
+              - dynamodb:GetItem
+              - dynamodb:DeleteItem
+              - dynamodb:Scan
+            Resource: !GetAtt TasksTable.Arn
+          - Sid: CommentsTable
+            Effect: Allow
+            Action:
+              - dynamodb:PutItem
+              - dynamodb:GetItem
+              - dynamodb:DeleteItem
+              - dynamodb:Query
+              - dynamodb:BatchWriteItem
+            Resource: !GetAtt CommentsTable.Arn
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub fastapi-${Stage}-ec2
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref TablesAccessPolicy
+        # Lets you shell in with SSM Session Manager instead of opening SSH.
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub fastapi-${Stage}-ec2
+      Roles:
+        - !Ref InstanceRole
+
+Outputs:
+  TasksTableName:
+    Value: !Ref TasksTable
+  CommentsTableName:
+    Value: !Ref CommentsTable
+  TablesAccessPolicyArn:
+    Description: Attach to an existing EC2 role instead of using the profile below.
+    Value: !Ref TablesAccessPolicy
+  InstanceProfileName:
+    Description: Attach to a new EC2 instance.
+    Value: !Ref InstanceProfile
